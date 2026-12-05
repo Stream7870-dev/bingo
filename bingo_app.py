@@ -269,7 +269,7 @@ TONES = {
 SPECIAL_NAME = "conqueror"
 # On her first wins in a room these messages are shown in this order (message numbers, 1 = first line below);
 # after that every win picks a message at random from the whole list. Use [] to turn this off.
-FIRST_NOTES = [17, 18]
+FIRST_NOTES = []
 LOVE_NOTES = [
     "You're my favourite player, win or lose. 💜",
     "Just know I'm always going to be your biggest fan, my love. 💕",
@@ -287,8 +287,8 @@ LOVE_NOTES = [
     "You are such a beautiful combination of courage and tenderness, my love. So strong in spirit, so gentle at heart, and so wonderfully adorable in all the little ways that make you, you. ❤️",
     "I lost the game, so naturally, I'm claiming extra hugs as compensation.",
     "You are a little bit of sunshine, a little bit of magic, a whole lot of courage and an absolute sweetheart.",
-    "Even with all the Diwali celebrations today, talking to you was my favourite part. Honestly, it doesn't really matter what the day brings; talking to you is always something I look forward to.",
-    "There was something especially lovely about this Diwali, and I think having you as a part of it made everything feel a little warmer and sweeter. Even from miles away, you brought a kind of happiness to the day that I'll hold close for a long time. ❤️",
+    "There's something so special about your mind, sweetheart. It's not just the way you think, but also how deeply you feel, how much you care, and how you find beauty in the little things. I hope you never feel the need to change any of that, because all these little things are what make you so uniquely you. ❤️",
+    "You are the evening cloud floating in the sky of my dreams ❤️",
 ]
 
 
