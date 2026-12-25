@@ -253,7 +253,7 @@ CLIPS_DIR = Path(__file__).parent / "Clips"
 # Photos in the Clips folder (missing files are skipped).
 # NOTE_PHOTOS pairs a message number (1 = first line in LOVE_NOTES) with a photo that is shown ONLY with that message.
 # Every other message gets one of OTHER_CLIPS at random. ("Pic3.jpeg" is listed in case "Pic.3.jpeg" was a typo.)
-NOTE_PHOTOS = {7: "Pic2.jpeg", 15: "Pic2.jpeg"}
+NOTE_PHOTOS = {7: "Pic2.jpeg", 15: "Pic2.jpeg", 19: "Pic4.png"}
 OTHER_CLIPS = ["win.png", "Pic.3.jpeg", "Pic3.jpeg"]
 LOSE_VIDEO = "lose1.mp4"   # Clips/lose1.mp4 plays for the player who loses
 SOUND_DIR = Path(__file__).parent / "sounds"
@@ -269,7 +269,7 @@ TONES = {
 SPECIAL_NAME = "conqueror"
 # On her first wins in a room these messages are shown in this order (message numbers, 1 = first line below);
 # after that every win picks a message at random from the whole list. Use [] to turn this off.
-FIRST_NOTES = []
+FIRST_NOTES = [19, 16, 17, 18]
 LOVE_NOTES = [
     "You're my favourite player, win or lose. 💜",
     "Just know I'm always going to be your biggest fan, my love. 💕",
@@ -289,6 +289,7 @@ LOVE_NOTES = [
     "You are a little bit of sunshine, a little bit of magic, a whole lot of courage and an absolute sweetheart.",
     "There's something so special about your mind, sweetheart. It's not just the way you think, but also how deeply you feel, how much you care, and how you find beauty in the little things. I hope you never feel the need to change any of that, because all these little things are what make you so uniquely you. ❤️",
     "You are the evening cloud floating in the sky of my dreams ❤️",
+    "This is my favourite drink😢",
 ]
 
 
@@ -324,6 +325,8 @@ def pick_win_extras(rkey, win_no=None):
         idx = random.Random(f"love_{rkey}").randrange(len(LOVE_NOTES))
     paired = NOTE_PHOTOS.get(idx + 1)
     clip = find_clip(paired) if paired else None
+    if paired and clip is None:          # not in Clips, so look in the stickers folder
+        clip = next((f for f in list_stickers() if f.name.lower() == paired.lower()), None)
     if clip is None:
         others = list(dict.fromkeys(f for f in map(find_clip, OTHER_CLIPS) if f))
         if others:
@@ -695,7 +698,7 @@ function apply() {
 }
 let tries = 0;
 const iv = setInterval(function () {
-  if (apply() || ++tries > 40) clearInterval(iv);
+  if (apply() || ++tries > 120) clearInterval(iv);
 }, 500);
 </script>
 """
@@ -723,7 +726,11 @@ def music_widget(code, p, room):
                  "pos": round(music_pos(music), 1), "vol": vol}
     else:
         state = {"id": None, "ver": 0, "playing": False, "pos": 0, "vol": vol}
-    components.html(PLAYER_JS.replace("__STATE__", json.dumps(state)), height=0)
+    # Only send a new player state when something really changed (the position alone changes every second).
+    sig = (state["id"], state["ver"], state["playing"], state["vol"])
+    if ss.get("player_sig") != sig:
+        ss["player_sig"], ss["player_state"] = sig, state
+    components.html(PLAYER_JS.replace("__STATE__", json.dumps(ss["player_state"])), height=0)
 
     label = "✖" if is_open else ("🎶" if music else "🎵")
     st.button(label, key="music_toggle", type="primary", on_click=toggle_music)
@@ -1015,7 +1022,9 @@ def normalize_sticker(data, size=256):
 @st.cache_data(show_spinner=False)
 def sticker_uri(path_str, mtime, size):
     png = normalize_sticker(Path(path_str).read_bytes(), size)
-    return "data:image/png;base64," + base64.b64encode(png).decode()
+    out = BytesIO()
+    Image.open(BytesIO(png)).save(out, "WEBP", quality=80)   # far smaller than PNG, keeps transparency
+    return "data:image/webp;base64," + base64.b64encode(out.getvalue()).decode()
 
 
 def uri_for(path, size):
@@ -1098,7 +1107,7 @@ def bubble_html(m, p, room):
     who = "" if m["p"] == p else f'<span class="who">{html.escape(room["names"][m["p"]])}</span>'
     if m.get("sticker"):
         f = sticker_path(m["sticker"])
-        uri = uri_for(f, 256) if f else None
+        uri = uri_for(f, 200) if f else None
         body = f'<img src="{uri}" alt="sticker">' if uri else "🖼 sticker removed"
         return f'<div class="bubble {cls} sticker">{who}{body}</div>'
     return f'<div class="bubble {cls}">{who}{html.escape(m.get("text", ""))}</div>'
@@ -1246,7 +1255,7 @@ def chat_widget(code, p, room):
 
 
 def leave():
-    for k in ("code", "player", "chat_open", "music_open", "music_results"):
+    for k in ("code", "player", "chat_open", "music_open", "music_results", "player_sig", "player_state"):
         st.session_state.pop(k, None)
 
 
@@ -1254,6 +1263,7 @@ def lobby():
     components.html(STOP_MUSIC_JS, height=0)
     title_banner("Play with a friend")
     st.caption("2 players · play from different devices with a room code")
+    st.caption("Version 3")
 
     tab_create, tab_join = st.tabs(["Create room", "Join room"])
 
@@ -1293,6 +1303,24 @@ def lobby():
                 st.rerun()
 
 
+@st.fragment(run_every=1.5)
+def side_view():
+    """Chat and music refresh on their own, so sending a message doesn't redraw the board."""
+    ss = st.session_state
+    code, p = ss.get("code"), ss.get("player")
+    with LOCK:
+        room = ROOMS.get(code)
+        if room is None or not room["names"][1]:
+            return
+        music = room.get("music")
+        if music and not {"id", "ver", "pos", "ts", "playing", "thumb", "channel", "by"} <= music.keys():
+            room["music"] = music = None   # leftover from an older version of the app
+        snap = {"names": list(room["names"]), "chat": list(room.get("chat", [])),
+                "music": dict(music) if music else None}
+    chat_widget(code, p, snap)
+    music_widget(code, p, snap)
+
+
 @st.fragment(run_every=2)
 def game_view():
     ss = st.session_state
@@ -1303,10 +1331,6 @@ def game_view():
             leave()
             st.rerun(scope="app")
             return
-        room.setdefault("chat", [])
-        room.setdefault("music", None)
-        if room["music"] and not {"id", "ver", "pos", "ts", "playing", "thumb", "channel", "by"} <= room["music"].keys():
-            room["music"] = None   # leftover from an older version of the app
         if (room["mode"] == MODE_CLASSIC and room["phase"] == "playing"
                 and room["opts"].get("auto", 0) > 0
                 and time.time() - room["last_draw"] >= room["opts"]["auto"]):
@@ -1321,10 +1345,6 @@ def game_view():
 
     title_banner(PHASE_SUB.get(room["phase"], "Let's play"))
     st.write(f"**{names[p]}** (you) vs **{names[opp] or '… waiting'}**")
-    if names[1]:
-        chat_widget(code, p, room)
-        music_widget(code, p, room)
-
     if room["phase"] == "waiting":
         st.info(f"Share the room code **{code}** with your friend and ask them to join.")
         if st.button("Leave room"):
@@ -1444,6 +1464,7 @@ def game_view():
 
 if st.session_state.get("code") in ROOMS:
     game_view()
+    side_view()
 else:
     st.session_state.pop("code", None)
     lobby()
